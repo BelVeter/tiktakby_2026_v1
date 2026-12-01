@@ -370,15 +370,18 @@ class KBron
      * @return KBron[]
      */
     public static function getFreePeriodsInv($inv_n, \DateTime $start_time, \DateTime $end_time, $all_controll=1){
-//        Base::varDamp($start_time);
-//        Base::varDamp($end_time);
-
         $brons=KBron::getBrons($inv_n, $start_time, $end_time);
 
-//        Base::varDamp($brons);
+        return self::freePeriodsFromBrons($inv_n, $brons, $start_time, $end_time, $all_controll);
+    }
 
-//        Base::varDamp($start_time);
-//        Base::varDamp($end_time);
+    /**
+     * Свободные окна между бронями (без запроса к БД — тестируется в tests/Unit/KBronPauseTest.php).
+     *
+     * @param KBron[]|false $brons брони товара в окне, по возрастанию t_to (как отдаёт getBrons)
+     * @return KBron[]
+     */
+    public static function freePeriodsFromBrons($inv_n, $brons, \DateTime $start_time, \DateTime $end_time, $all_controll=1){
         /**
          * @var KBron[]
          */
@@ -399,11 +402,12 @@ class KBron
 
         }
         else {
+            $afterBron = false; // начало окна — конец предыдущей брони (а не начало запрошенного периода)
             //проходимся по броням
             foreach ($brons as $bron) {
                 if ($bron->from_kb>$end_time) break;
 
-                if ($time_array=self::getBronTimeFromFreePeriod($start_time, $bron->from_kb, $all_controll)) {
+                if ($time_array=self::getBronTimeFromFreePeriod($start_time, $bron->from_kb, $all_controll, $afterBron, true)) {
                     //создаем новую свободную бронь
                     $kb_free = new KBron();
                     $kb_free->from_kb=$time_array[0];
@@ -415,9 +419,10 @@ class KBron
 
                 //а теперь сдвигаем "период с"
                 $start_time = clone $bron->to_kb;
+                $afterBron = true;
             }
             //последий период (если оставется после брони)
-            if ($time_array=self::getBronTimeFromFreePeriod($start_time, $end_time, $all_controll)) {
+            if ($time_array=self::getBronTimeFromFreePeriod($start_time, $end_time, $all_controll, $afterBron, false)) {
                 //создаем новую свободную бронь
                 $kb_free = new KBron();
                 $kb_free->from_kb=$time_array[0];
@@ -435,9 +440,13 @@ class KBron
     /**
      * @param \DateTime $start_time
      * @param \DateTime $end_time
+     * @param bool $startIsBronEnd начало — возврат соседней брони: пауза всегда
+     * @param bool $endIsBronStart конец — выдача соседней брони: пауза всегда
+     *   Без флагов пауза ставится только если граница не совпала с часом открытия/закрытия —
+     *   так возврат к 10:00 и выдача к 19:00 (сб/вс 15:00) шли вплотную (tests/Unit/KBronPauseTest.php).
      * @return \DateTime[]|bool
      */
-  public static function getBronTimeFromFreePeriod(\DateTime $start_time, \DateTime $end_time, $all_controll = 1)
+  public static function getBronTimeFromFreePeriod(\DateTime $start_time, \DateTime $end_time, $all_controll = 1, $startIsBronEnd = false, $endIsBronStart = false)
   {//I need star_time, end_time, pause_hours, min_bron_duration_hours
     //функция корректирует входящий временной период свободности товара: сокращает периоды на время паузы между сдачами + сдвигает в случае попадания на нерабочее время
     //бронь обязательно должна быть внутри периода, т.е. "с" и "по" могут только сокращаться, но не разрастаться
@@ -459,7 +468,7 @@ class KBron
     $start_t->modify("+1 second");
 
     //если  ТРЕБУЕТСЯ КОТРОЛЬ И начало не совпадает с началом рабочего дня (значит конец какой-то брони) => добавляем время паузы
-    if ($all_controll == 1 && $start_t->format("H") != Schedule::getOpenHour($start_t)) {
+    if ($all_controll == 1 && ($startIsBronEnd || $start_t->format("H") != Schedule::getOpenHour($start_t))) {
       $start_t->modify("+" . self::$pause_time_h . " hour");
     }
 
@@ -482,7 +491,7 @@ class KBron
     }
 
     //если  ТРЕБУЕТСЯ КОТРОЛЬ И конец не совпадает с концом рабочего дня (значит начало какой-то следующей брони) => сокращаем на время паузы
-    if ($all_controll == 1 && $end_t->format("H") != Schedule::getCloseHour($end_t)) {
+    if ($all_controll == 1 && ($endIsBronStart || $end_t->format("H") != Schedule::getCloseHour($end_t))) {
       $end_t->modify("-" . self::$pause_time_h . " hour");
     }
 
