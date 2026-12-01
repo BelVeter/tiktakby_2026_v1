@@ -22,6 +22,9 @@ Route::redirect('/ru/prokat-detskih-tovarovkarnavalnye-kostyumy', '/ru/karnavaln
 Route::redirect('/ru/prokat-detskih-tovarovkarnavalnye-kostyumy/{any}', '/ru/karnavalnye-kostyumy/{any}', 301)->where('any', '.*');
 
 
+// Свежий CSRF-токен для форм, открытых дольше жизни сессии (l3.js kbPost повторяет запрос после 419)
+Route::get('/csrf-token', 'App\Http\Controllers\CsrfTokenController@show');
+
 // --- Звонки / подписки ---
 Route::post(
     '/zvonok/bron',

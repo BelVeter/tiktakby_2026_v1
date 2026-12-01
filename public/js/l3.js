@@ -717,13 +717,10 @@ if (KBronStartButton) {
     data.append('rost_to', rostToEl.value);
     data.append('size', rostSizeEl.value);
 
-    fetch("/zvonok/kb", {
-      method: 'POST',
-      body: data,
-    })
-      .then((rez) => rez.json())
+    kbPost(data)
       .then((rezObj) => {
         //console.log(rezObj);
+        kbClearSendError(firstStepContainer);
         firstStepContainer.classList.add('hide');
         bodyTarget.innerHTML=rezObj.rez;
         if (document.querySelector('.kb-btn-zayavka')) document.querySelector('.kb-btn-zayavka').addEventListener('click', kbZayavka);
@@ -739,7 +736,7 @@ if (KBronStartButton) {
         if (document.querySelector('.btn-back')) document.querySelector('.btn-back').addEventListener('click', backToFirstStep);
         document.querySelector('.kb_message').src = document.querySelector('.l3__slider__big_pic_container img').src;
 
-      });
+      }, () => kbShowSendError(next1btn));
 
   }
 
@@ -769,11 +766,7 @@ if (KBronStartButton) {
 
     if (!ok) return false;
 
-    fetch("/zvonok/kb", {
-      method: 'POST',
-      body: data,
-    })
-      .then((rez) => rez.json())
+    kbPost(data)
       .then((rezObj) => {
         //console.log(rezObj);
         if (rezObj.status=='zayavka_ok') {
@@ -784,7 +777,7 @@ if (KBronStartButton) {
         }
 
 
-      });
+      }, () => kbShowSendError(document.querySelector('.kb_container_1')));
   }
   function kbBron(){
     console.log('start');
@@ -850,20 +843,75 @@ if (KBronStartButton) {
     let bodyTarget = form.querySelector('.k_second-step_container');
 
 
-    fetch("/zvonok/kb", {
-      method: 'POST',
-      body: data,
-    })
-      .then((rez) => rez.json())
+    kbPost(data)
       .then((rezObj) => {
         //console.log(rezObj);
         bodyTarget.innerHTML = rezObj.message;
         // if (document.querySelector('.kb-btn-zayavka')) document.querySelector('.kb-btn-zayavka').addEventListener('click', kbZayavka);
         // if (document.querySelector('.kb_bron')) document.querySelector('.kb_bron').addEventListener('click', kbBron);
 
-      });
+      }, () => kbShowSendError(document.querySelector('.kbform_free .last_line')));
 
   }
+}
+
+// Сессия сайта живёт 120 мин (SESSION_LIFETIME). Если страница открыта дольше, Laravel отвечает 419
+// на устаревший CSRF-токен, а форма молчала — клиенты жали кнопку по 7–15 раз (логи 27.11 и 01.12.2026).
+// kbPost берёт свежий токен (/csrf-token) и один раз повторяет тот же запрос: введённое остаётся на экране,
+// свободны ли ещё даты — сервер проверяет заново. Любой другой сбой — reject, форма показывает kbShowSendError.
+function kbPost(data) {
+  const send = () => fetch('/zvonok/kb', { method: 'POST', body: data });
+  return send()
+    .then((rez) => {
+      if (rez.status !== 419) return rez;
+      return kbRefreshCsrfToken().then((token) => {
+        data.set('_token', token);
+        return send();
+      });
+    })
+    .then((rez) => {
+      if (!rez.ok) throw new Error('HTTP ' + rez.status);
+      return rez.json();
+    });
+}
+
+// Новый токен — во все формы страницы (обратный звонок, корзина), чтобы и они не получили 419.
+function kbRefreshCsrfToken() {
+  return fetch('/csrf-token', { cache: 'no-store', headers: { 'Accept': 'application/json' } })
+    .then((rez) => {
+      if (!rez.ok) throw new Error('HTTP ' + rez.status);
+      return rez.json();
+    })
+    .then((rezObj) => {
+      document.querySelectorAll('input[name="_token"]').forEach((el) => { el.value = rezObj.token; });
+      let meta = document.querySelector('meta[name="csrf-token"]');
+      if (meta) meta.setAttribute('content', rezObj.token);
+      return rezObj.token;
+    });
+}
+
+const KB_SEND_ERROR = 'Не получилось отправить. Попробуйте ещё раз или позвоните нам.';
+
+// Сообщение над строкой с кнопкой; форма и введённые данные остаются.
+function kbShowSendError(beforeEl) {
+  if (!beforeEl || !beforeEl.parentNode) {
+    alert(KB_SEND_ERROR);
+    return;
+  }
+  let msg = beforeEl.parentNode.querySelector(':scope > .kb-send-error');
+  if (!msg) {
+    msg = document.createElement('p');
+    msg.className = 'kb-send-error';
+    msg.setAttribute('role', 'alert');
+    msg.style.cssText = 'color:#c0392b;margin:0 0 10px;font-size:15px;';
+    beforeEl.parentNode.insertBefore(msg, beforeEl);
+  }
+  msg.textContent = KB_SEND_ERROR;
+}
+
+function kbClearSendError(container) {
+  if (!container) return;
+  container.querySelectorAll('.kb-send-error').forEach((el) => el.remove());
 }
 
 //new functionality for kbrons
