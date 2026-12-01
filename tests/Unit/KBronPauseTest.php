@@ -17,6 +17,9 @@ use PHPUnit\Framework\TestCase;
  * - чужая бронь выдаётся к закрытию (19:00, в сб/вс 15:00) — возврат до самого закрытия
  *   (инв. 1751: возврат 21.12 16:00, следующая выдача 21.12 19:00).
  *
+ * Админка (bb/kb_ajax_eng.php) считает окна с $all_controll = 0 — пауза там НЕ применяется
+ * намеренно (решение владельца 01.12.2026: гибкость, но под контролем сотрудников).
+ *
  * Декабрь 2026: 20-е — воскресенье, 21-е — понедельник, 26-е — суббота.
  */
 class KBronPauseTest extends TestCase
@@ -69,6 +72,23 @@ class KBronPauseTest extends TestCase
         $this->assertSame([['2026-12-22 14:00', '2026-12-24 15:00']], $this->format($free));
     }
 
+    public function test_gap_shorter_than_two_pauses_gives_no_window(): void
+    {
+        // возврат 22.12 к 10:00, следующая выдача 22.12 в 19:00 — 9 ч; раньше это было окно 10:00–19:00
+        $free = KBron::freePeriodsFromBrons(1, $this->narrowGapBrons(),
+            new DateTime('2026-12-22 00:00:01'), new DateTime('2026-12-22 23:00:00'));
+
+        $this->assertSame([], $this->format($free));
+    }
+
+    public function test_admin_without_control_ignores_pause(): void
+    {
+        $free = KBron::freePeriodsFromBrons(1, $this->narrowGapBrons(),
+            new DateTime('2026-12-22 00:00:01'), new DateTime('2026-12-22 23:00:00'), 0);
+
+        $this->assertSame([['2026-12-22 10:00', '2026-12-22 19:00']], $this->format($free));
+    }
+
     public function test_bron_ending_midday_kept_its_pause(): void
     {
         $free = KBron::freePeriodsFromBrons(1, [$this->bron('2026-12-22 10:00:01', '2026-12-23 13:00:00')],
@@ -83,6 +103,14 @@ class KBronPauseTest extends TestCase
             new DateTime('2026-12-22 00:00:01'), new DateTime('2026-12-24 23:00:00'));
 
         $this->assertSame([['2026-12-22 10:00', '2026-12-24 19:00']], $this->format($free));
+    }
+
+    private function narrowGapBrons(): array
+    {
+        return [
+            $this->bron('2026-12-21 10:00:01', '2026-12-22 10:00:00'),
+            $this->bron('2026-12-22 19:00:01', '2026-12-23 19:00:00'),
+        ];
     }
 
     private function bron(string $from, string $to): KBron
