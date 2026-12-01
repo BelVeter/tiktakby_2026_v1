@@ -105,6 +105,32 @@ class KBronPauseTest extends TestCase
         $this->assertSame([['2026-12-22 10:00', '2026-12-24 19:00']], $this->format($free));
     }
 
+    /**
+     * Возврат во второй половине дня + пауза переносит начало окна на утро следующего дня,
+     * а конец запрошенного периода остаётся в текущем дне. DateTime::diff() без знака давал
+     * «окно» наоборот (с 22.12 10:00 по 21.12 19:00). На сайте его отбрасывали isCrossingDate()
+     * и isIncludePeriod(), но функция не должна возвращать перевёрнутые окна.
+     */
+    public function test_no_inverted_window_when_pause_pushes_start_past_end(): void
+    {
+        $weekday = KBron::freePeriodsFromBrons(1, [$this->bron('2026-12-20 10:00:01', '2026-12-21 16:00:00')],
+            new DateTime('2026-12-20 00:00:01'), new DateTime('2026-12-21 23:00:00'));
+        $saturday = KBron::freePeriodsFromBrons(1, [$this->bron('2026-12-25 10:00:01', '2026-12-26 15:00:00')],
+            new DateTime('2026-12-25 00:00:01'), new DateTime('2026-12-26 23:00:00'));
+
+        $this->assertSame([], $this->format($weekday));
+        $this->assertSame([], $this->format($saturday));
+    }
+
+    /** Без броней, но рабочего времени в периоде меньше минимальной брони (сб: 10–15 = 5 ч < 6). */
+    public function test_no_brons_and_too_short_period_gives_no_window(): void
+    {
+        $free = KBron::freePeriodsFromBrons(1, false,
+            new DateTime('2026-12-26 00:00:01'), new DateTime('2026-12-26 23:00:00'));
+
+        $this->assertSame([], $this->format($free));
+    }
+
     private function narrowGapBrons(): array
     {
         return [

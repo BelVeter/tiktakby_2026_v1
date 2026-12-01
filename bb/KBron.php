@@ -391,15 +391,15 @@ class KBron
         if ($brons==false) {//если брони отсутствуют - создаем один большой период свободности
 
 
-            $time_array = self::getBronTimeFromFreePeriod($start_time, $end_time, $all_controll);
+            // false — в периоде нет минимальной брони рабочего времени (напр. сб 10–15 = 5 ч)
+            if ($time_array = self::getBronTimeFromFreePeriod($start_time, $end_time, $all_controll)) {
+                $kb_free = new KBron();
+                $kb_free->from_kb=$time_array[0];
+                $kb_free->to_kb=$time_array[1];
+                $kb_free->inv_n=$inv_n;
 
-            $kb_free = new KBron();
-            $kb_free->from_kb=$time_array[0];
-            $kb_free->to_kb=$time_array[1];
-            $kb_free->inv_n=$inv_n;
-
-            $free_brons[]=$kb_free;
-
+                $free_brons[]=$kb_free;
+            }
         }
         else {
             $afterBron = false; // начало окна — конец предыдущей брони (а не начало запрошенного периода)
@@ -503,6 +503,9 @@ class KBron
       }
     }
 
+    // Пауза могла перенести начало на утро следующего дня за конец периода, а diff() ниже
+    // без знака — вернулось бы окно наоборот (tests/Unit/KBronPauseTest.php)
+    if ($end_t <= $start_t) return false;
 
     $diff = $start_t->diff($end_t);
     $diff_h = $diff->h + $diff->days * 24 + round($diff->i / 60);
