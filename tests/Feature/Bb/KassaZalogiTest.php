@@ -102,10 +102,33 @@ class KassaZalogiTest extends TestCase
 
         $html = $kassa->PrintKassaTable();
 
-        $this->assertMatchesRegularExpression('~Залоги.*?\+100\.00.*?−0\.00.*?>100\.00<~su', $html);
-        $this->assertMatchesRegularExpression('~Итого с залогами.*?>1 658\.85<~su', $html);
-        // залоги не подмешиваются в выручку и остаток кассы
-        $this->assertStringContainsString('>425.40<', $html);
-        $this->assertStringContainsString('>1 558.85<', $html);
+        //                  label                                  К1        К2          карты счёт курьер ИТОГО
+        $this->assertSame(['Залоги (за день +100.00 / −0.00)',    '—',      '100.00',   '—', '—', '—', '100.00'],
+            $this->rowCells($html, 'Залоги'));
+        $this->assertSame(['Итого с залогами',                    '183.54', '1 475.31', '—', '—', '—', '1 658.85'],
+            $this->rowCells($html, 'Итого с залогами'));
+        // залоги не подмешиваются в выручку и сохраняемый остаток кассы
+        $this->assertSame(['Остаток, конец дня',                  '183.54', '1 375.31', '—', '—', '—', '1 558.85'],
+            $this->rowCells($html, 'Остаток, конец дня'));
+        $this->assertSame('425.40', $this->rowCells($html, 'Выручка')[6]);
+    }
+
+    /** Текст ячеек строки таблицы кассы, у которой первая ячейка начинается с $label. */
+    private function rowCells(string $html, string $label): array
+    {
+        preg_match_all('~<tr[^>]*>(.*?)</tr>~su', $html, $rows);
+        foreach ($rows[1] as $row) {
+            preg_match_all('~<td[^>]*>(.*?)</td>~su', $row, $m);
+            $texts = array_map(
+                fn ($c) => trim(preg_replace('~\s+~u', ' ', html_entity_decode(strip_tags($c)))),
+                $m[1]
+            );
+            if ($texts && mb_strpos($texts[0], $label) === 0) {
+                return $texts;
+            }
+        }
+        $this->fail("Нет строки «{$label}» в таблице кассы");
+
+        return [];
     }
 }

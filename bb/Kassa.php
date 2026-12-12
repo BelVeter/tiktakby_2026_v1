@@ -183,10 +183,11 @@ class Kassa
         $k2_end    = number_format($this->ostatok_end['k2'], 2, '.', ' ');
 
         $total_end = number_format($this->ostatok_end['k1'] + $this->ostatok_end['k2'], 2, '.', ' ');
-        // Залоги лежат отдельно от кассы: показываем рядом, но в остаток не складываем
+        // Залоги — в колонке К2 (там их держат), но в сохраняемый остаток кассы не входят
         $zalog_on_hand = number_format($this->zalogi['on_hand'], 2, '.', ' ');
         $zalog_in      = number_format($this->zalogi['in'], 2, '.', ' ');
         $zalog_out     = number_format($this->zalogi['out'], 2, '.', ' ');
+        $k2_with_zalog = number_format($this->ostatok_end['k2'] + $this->zalogi['on_hand'], 2, '.', ' ');
         $total_with_zalog = number_format($this->ostatok_end['k1'] + $this->ostatok_end['k2'] + $this->zalogi['on_hand'], 2, '.', ' ');
 
         // ИТОГО = К1 + К2 + По картам + Счет (bank)
@@ -250,7 +251,7 @@ class Kassa
             <tr class="kassa-zalog-first">
                 <td class="kassa-label">Залоги <span class="kassa-note">(за день +' . $zalog_in . ' / −' . $zalog_out . ')</span></td>
                 <td class="kassa-num kassa-muted">—</td>
-                <td class="kassa-num kassa-muted">—</td>
+                <td class="kassa-num">' . $zalog_on_hand . '</td>
                 <td class="kassa-num kassa-muted">—</td>
                 <td class="kassa-num kassa-muted">—</td>
                 <td class="kassa-num kassa-muted">—</td>
@@ -258,8 +259,8 @@ class Kassa
             </tr>
             <tr>
                 <td class="kassa-label">Итого с залогами</td>
-                <td class="kassa-num kassa-muted">—</td>
-                <td class="kassa-num kassa-muted">—</td>
+                <td class="kassa-num kassa-bold">' . $k1_end . '</td>
+                <td class="kassa-num kassa-bold">' . $k2_with_zalog . '</td>
                 <td class="kassa-num kassa-muted">—</td>
                 <td class="kassa-num kassa-muted">—</td>
                 <td class="kassa-num kassa-muted">—</td>
