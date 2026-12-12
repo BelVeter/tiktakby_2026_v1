@@ -119,49 +119,54 @@ class Collateral
 
     }
 
+    /**
+     * Принято залогов за учётный день (по времени «Выдать» в сканере).
+     */
     public static function getPaidInAmount(\DateTime $acc_date, $place){
-        $from = clone $acc_date;
-            $from->setTime(0,0,0);
-        $to = clone $acc_date;
-            $to->setTime(23,59,59);
+        [$from, $to] = self::dayBounds($acc_date);
 
-
-        $mysqli=Db::getInstance()->getConnection();
-        $query="SELECT SUM(`amount`) AS paid_in FROM collateral WHERE place='$place' AND cr_time>'".$from->getTimestamp()."' AND cr_time<'".$to->getTimestamp()."'";
-        $result = $mysqli->query($query);
-        if (!$result) {die('Сбой при доступе к базе данных: '.$query.' ('.$mysqli->connect_errno.') '.$mysqli->connect_error);}
-        $q_rez= $result->fetch_assoc();
-
-        $rez=$q_rez['paid_in'];
-
-        if ($result->num_rows>0) {
-            return $rez;
-        }
-        else{
-            return 0;
-        }
+        return self::sumAmount("place='" . (int)$place . "' AND cr_time>=$from AND cr_time<$to");
     }
 
+    /**
+     * Возвращено залогов за учётный день (по времени «Возврат» в сканере).
+     */
     public static function getPaidOutAmount(\DateTime $acc_date, $place){
-        $from = clone $acc_date;
-        $from->setTime(0,0,0);
-        $to = clone $acc_date;
-        $to->setTime(23,59,59);
+        [$from, $to] = self::dayBounds($acc_date);
 
+        return self::sumAmount("place='" . (int)$place . "' AND return_time>=$from AND return_time<$to");
+    }
+
+    /**
+     * Залоги на руках на конец учётного дня: приняты до конца дня и к этому
+     * моменту не возвращены. В отличие от getOstatok() верно и для прошлых дат.
+     * return_time пуст (NULL) или 0 после «отменить возврат» — залог ещё не вернули.
+     */
+    public static function getOnHandAtEndOfDay(\DateTime $acc_date, $place){
+        [, $to] = self::dayBounds($acc_date);
+
+        return self::sumAmount("place='" . (int)$place . "' AND cr_time<$to AND (return_time IS NULL OR return_time=0 OR return_time>=$to)");
+    }
+
+    /**
+     * @return int[] [начало дня, начало следующего дня) как unix-время
+     */
+    private static function dayBounds(\DateTime $acc_date){
+        $from = clone $acc_date;
+            $from->setTime(0,0,0);
+        $to = clone $from;
+            $to->modify('+1 day');
+
+        return [$from->getTimestamp(), $to->getTimestamp()];
+    }
+
+    private static function sumAmount($where){
         $mysqli=Db::getInstance()->getConnection();
-        $query="SELECT SUM(`amount`) AS paid_in FROM collateral WHERE place='$place' AND (return_time IS NOT NULL AND return_time>'".$from->getTimestamp()."' AND return_time<'".$to->getTimestamp()."')";
+        $query="SELECT COALESCE(SUM(`amount`), 0) AS total FROM collateral WHERE $where";
         $result = $mysqli->query($query);
         if (!$result) {die('Сбой при доступе к базе данных: '.$query.' ('.$mysqli->connect_errno.') '.$mysqli->connect_error);}
-        $q_rez= $result->fetch_assoc();
 
-        $rez=$q_rez['paid_in'];
-
-        if ($result->num_rows>0) {
-            return $rez;
-        }
-        else{
-            return 0;
-        }
+        return (float)$result->fetch_assoc()['total'];
     }
 
 

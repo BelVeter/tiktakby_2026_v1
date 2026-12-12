@@ -46,7 +46,6 @@ require_once($_SERVER['DOCUMENT_ROOT'] . '/bb/models/User.php'); //
 require_once($_SERVER['DOCUMENT_ROOT'] . '/bb/Office.php'); //
 require_once($_SERVER['DOCUMENT_ROOT'] . '/bb/Kassa.php'); //
 require_once($_SERVER['DOCUMENT_ROOT'] . '/bb/Base.php'); //
-require_once($_SERVER['DOCUMENT_ROOT'] . '/bb/classes/Collateral.php');
 require_once($_SERVER['DOCUMENT_ROOT'] . '/bb/classes/Permission.php');
 
 echo '
@@ -140,7 +139,6 @@ if ($ch_num_update == 'yes' || $sub_info_update == 'yes') {
 }
 
 
-use bb\classes\Collateral;
 
 ?>
 
@@ -396,6 +394,16 @@ use bb\classes\Collateral;
     .kassa-itogo {
         font-weight: 700;
         color: #2b72c8;
+    }
+
+    /* залоги лежат отдельно от кассы — отделяем их строки чертой */
+    .kassa-table tr.kassa-zalog-first td {
+        border-top: 2px solid #e8ecf2;
+    }
+
+    .kassa-note {
+        font-size: 0.72rem;
+        color: #9aa3b5;
     }
 
     /* === MAIN TABLE === */
@@ -689,25 +697,6 @@ require_once($_SERVER['DOCUMENT_ROOT'] . '/includes/zv_show2.php');
 
 <?= $kassa->PrintKassaTable() ?>
 
-<!--
-    <table border="1" cellspacing="0" style="background-color: lightblue; position: absolute; left: 400px;">
-        <tr>
-            <th>Сумма залогов в кассе</th>
-        </tr>
-        <tr>
-            <?php
-
-            $col_amount = Collateral::getOstatok($place);
-            Kassa::$_total_ostatok += $col_amount;
-            $total_money = Kassa::$_total_ostatok;
-
-            echo '
-            <td>' . number_format($col_amount, 2, ',', ' ') . '</td>
-            ';
-            ?>
-        </tr>
-    </table> -->
-
 <table class="rda-table">
     <thead>
         <tr>
@@ -723,12 +712,7 @@ require_once($_SERVER['DOCUMENT_ROOT'] . '/includes/zv_show2.php');
                     <option value="close" <?= DealRow::sel_d($op_type, 'close') ?>>Возвраты</option>
                 </select>
             </th>
-            <th style="width:240px; position:relative;">
-                Товар
-                <span style="position:absolute;top:4px;right:8px;font-weight:normal;font-size:0.72rem;color:#aaa;">
-                    <?php echo number_format($total_money, 2, ',', ' ') ?>
-                </span>
-            </th>
+            <th style="width:240px;">Товар</th>
             <th style="width:40px;" title="Канал выдачи">
                 Канал
             </th>
