@@ -8,6 +8,11 @@
 
 namespace bb;
 
+use bb\classes\Collateral;
+
+// bb/ без composer autoload: залоги нужны кассе на странице сделок (rda.php)
+require_once __DIR__ . '/classes/Collateral.php';
+
 
 class Kassa
 {
@@ -26,7 +31,11 @@ class Kassa
     /** @var float sum of delivery_to_pay for the day (courier column) */
     public $delivery_sum = 0;
 
-    public static $_total_ostatok;
+    /**
+     * Залоги за костюмы (таблица collateral) — лежат отдельно, в остаток кассы не входят.
+     * on_hand — на руках на конец дня, in/out — принято/возвращено за день.
+     */
+    public $zalogi = ['on_hand' => 0.0, 'in' => 0.0, 'out' => 0.0];
 
     /**
      * Kassa constructor.
@@ -141,6 +150,18 @@ class Kassa
 
         // Load delivery sum for courier column
         $this->GetDeliveryForDay($acc_date, $office);
+
+        if ($this->office != 'all') $this->loadZalogi();
+    }
+
+    public function loadZalogi() {
+        $day = (new \DateTime())->setTimestamp($this->acc_date);
+
+        $this->zalogi = [
+            'on_hand' => Collateral::getOnHandAtEndOfDay($day, $this->office),
+            'in'      => Collateral::getPaidInAmount($day, $this->office),
+            'out'     => Collateral::getPaidOutAmount($day, $this->office),
+        ];
     }
 
     public function PrintKassaTable(){
@@ -162,6 +183,12 @@ class Kassa
         $k2_end    = number_format($this->ostatok_end['k2'], 2, '.', ' ');
 
         $total_end = number_format($this->ostatok_end['k1'] + $this->ostatok_end['k2'], 2, '.', ' ');
+        // Залоги — в колонке К2 (там их держат), но в сохраняемый остаток кассы не входят
+        $zalog_on_hand = number_format($this->zalogi['on_hand'], 2, '.', ' ');
+        $zalog_in      = number_format($this->zalogi['in'], 2, '.', ' ');
+        $zalog_out     = number_format($this->zalogi['out'], 2, '.', ' ');
+        $k2_with_zalog = number_format($this->ostatok_end['k2'] + $this->zalogi['on_hand'], 2, '.', ' ');
+        $total_with_zalog = number_format($this->ostatok_end['k1'] + $this->ostatok_end['k2'] + $this->zalogi['on_hand'], 2, '.', ' ');
 
         // ИТОГО = К1 + К2 + По картам + Счет (bank)
         $itogo_sales = number_format(
@@ -221,11 +248,27 @@ class Kassa
                 <td class="kassa-num kassa-muted">—</td>
                 <td class="kassa-num kassa-muted kassa-bold">' . $total_end . '</td>
             </tr>
+            <tr class="kassa-zalog-first">
+                <td class="kassa-label">Залоги <span class="kassa-note">(за день +' . $zalog_in . ' / −' . $zalog_out . ')</span></td>
+                <td class="kassa-num kassa-muted">—</td>
+                <td class="kassa-num">' . $zalog_on_hand . '</td>
+                <td class="kassa-num kassa-muted">—</td>
+                <td class="kassa-num kassa-muted">—</td>
+                <td class="kassa-num kassa-muted">—</td>
+                <td class="kassa-num kassa-bold">' . $zalog_on_hand . '</td>
+            </tr>
+            <tr>
+                <td class="kassa-label">Итого с залогами</td>
+                <td class="kassa-num kassa-bold">' . $k1_end . '</td>
+                <td class="kassa-num kassa-bold">' . $k2_with_zalog . '</td>
+                <td class="kassa-num kassa-muted">—</td>
+                <td class="kassa-num kassa-muted">—</td>
+                <td class="kassa-num kassa-muted">—</td>
+                <td class="kassa-num kassa-itogo">' . $total_with_zalog . '</td>
+            </tr>
             </tbody>
         </table>
         ';
-
-        self::$_total_ostatok=$this->ostatok_end['k2']+$this->ostatok_end['k1'];
 
         if (($this->acc_date+60*60*24)>time()) $output.=$this->PrintSaveFormFields();
 

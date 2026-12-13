@@ -152,6 +152,16 @@
     Скан на будущее — `rent_deals_act d LEFT JOIN tovar_rent_items i ON i.item_id=d.item_id`, подозрительны: `i.item_id IS NULL`,
     `i.status NOT IN ('rented_out','to_deliver')`, `i.active_deal_id <> d.deal_id`, или у сделки уже есть `close` в
     `rent_sub_deals_act`. Закрывать архивированием, не `DELETE`.
+27. **Залоги за костюмы (`collateral`) лежат вне кассы — так задумано (разбор 12.12.2026).** «Выдать» в
+    `bb/scanner_tovar.php` пишет строку (`amount`, `cr_time`, `place` = офис), «Возврат» ставит `return_time`,
+    «отменить выдачу» удаляет строку, «отменить возврат» обнуляет `return_time` → на руках = `return_time IS NULL OR 0`.
+    В «Выручку» и «Остаток, конец дня» (`bb/Kassa.php`, таблица `kassas`) залоги не входят и входить не должны
+    (это деньги клиента; в P&L `zalog_vozvrat` считается расходом). На `bb/rda.php` под кассой — строки
+    «Залоги» (на руках на конец дня, ± за день: `Collateral::getOnHandAtEndOfDay/getPaidInAmount/getPaidOutAmount`;
+    сумма в колонке К2 — залоги держат там) и «Итого с залогами» (К1, К2 + залоги, итог) — только для пересчёта
+    наличных, в таблицу `kassas` не пишутся. Ручные статьи «Залог прием» / «Залог возврат»
+    (`doh_rash.type2` = `zalog_priem`/`zalog_vozvrat`, Касса 2) — для залогов вне карнавала и переноса между
+    офисами; они в кассу входят. С 02 по 11.2026 денежных залогов не брали (в `info` «без»/«0»).
 
 ## Архитектура заявок (demand requests)
 
